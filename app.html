@@ -2413,7 +2413,7 @@ function buildCatGrid(){
       ? `<img src="${esc(c.image_url)}" alt="${esc(c.name)}" loading="lazy">`
       : c.em;
     return `<div class="cat-mc" data-slug="${c.slug}" onclick="enterCatView('${c.slug}','${c.name.replace(/'/g,"\\'")}')">
-      <div class="cat-mc-img" style="background:${bg}">${imgContent}</div>
+      <div class="cat-mc-img" style="background:${c.image_url?'radial-gradient(ellipse at 50% 38%,#FFE55C 0%,#FCDA24 55%,#E6B800 100%)':bg}">${imgContent}</div>
       <div class="cat-mc-name">${c.name}</div>
     </div>`;
   }
