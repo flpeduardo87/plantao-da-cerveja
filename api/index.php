@@ -52,6 +52,20 @@ function body(): array {
     return $raw ? (json_decode($raw, true) ?? []) : [];
 }
 
+// ── Proteção das rotas administrativas ───────────────────────────────────────────
+// Leitura pública (loja) continua aberta; qualquer alteração ou dado interno exige token de admin.
+require_once __DIR__ . '/lib/auth.php';
+$needsAdmin = match ($route) {
+    'orders'     => !($method === 'POST'
+                      || ($method === 'GET' && !empty($_GET['order_number']) && !empty($_GET['phone']))),
+    'products'   => $method !== 'GET' || !empty($_GET['all']),
+    'categories' => $method !== 'GET' || !empty($_GET['all']),
+    'settings'   => $method !== 'GET' || $sub === 'all',
+    'upload', 'push' => true,
+    default      => false,
+};
+if ($needsAdmin) require_admin();
+
 // ── Dispatch ─────────────────────────────────────────────────────────────────────────
 match ($route) {
     'auth'       => require __DIR__ . '/routes/auth.php',

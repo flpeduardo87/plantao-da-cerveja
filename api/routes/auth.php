@@ -17,16 +17,15 @@ match ($method) {
                 $user = $s->fetch();
 
                 if (!$user || !password_verify($d['password'], $user['password_hash'])) {
+                    usleep(500000);   // dificulta tentativa de adivinhar a senha
                     json_err('E-mail ou senha incorretos', 401);
                 }
 
                 $pdo->prepare('UPDATE admin_users SET last_login = NOW() WHERE id = ?')->execute([$user['id']]);
 
-                json_ok([
-                    'id'    => $user['id'],
-                    'name'  => $user['name'],
-                    'email' => $user['email'],
-                ]);
+                require_once __DIR__ . '/../lib/auth.php';
+                $u = ['id' => $user['id'], 'name' => $user['name'], 'email' => $user['email']];
+                json_ok($u + ['user' => $u, 'token' => admin_token_issue($u)]);
             })(),
 
             'logout' => (function () {

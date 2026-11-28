@@ -1,6 +1,9 @@
 Options -Indexes
 RewriteEngine On
 
+# Repassa o header Authorization ao PHP (token do admin)
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
 # Allow direct access to existing files/dirs
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d

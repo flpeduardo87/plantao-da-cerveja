@@ -39,7 +39,7 @@ async function api(path, opts = {}) {
   const headers = { 'Content-Type': 'application/json', ...opts.headers };
   if (getToken()) headers['Authorization'] = `Bearer ${getToken()}`;
   const res = await fetch(`${API}${path}`, { ...opts, headers, signal: opts.signal ?? AbortSignal.timeout(15000) });
-  if (res.status === 401) { localStorage.clear(); window.location.href = 'index.php'; return; }
+  if (res.status === 401) { localStorage.removeItem('plantao_token'); localStorage.removeItem('plantao_user'); document.cookie = 'plantao_auth=; path=/admin/; max-age=0'; window.location.href = 'index.php'; return; }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `Erro ${res.status}`);
   return data;
