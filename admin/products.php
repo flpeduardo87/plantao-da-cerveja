@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Produtos · Plantão Admin</title>
 <link rel="icon" href="../favicon-icone.webp">
-<link rel="stylesheet" href="assets/style.css?v=11">
+<link rel="stylesheet" href="assets/style.css?v=12">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
@@ -161,7 +161,7 @@
       <button class="hamburger" id="hamburger"><i data-lucide="menu" width="24" height="24"></i></button>
       <h1>Produtos</h1>
       <div class="topbar-right">
-        <a class="btn btn-sm btn-ghost" href="https://plantaodacerveja.com.br" target="_blank" rel="noopener"><i data-lucide="external-link" width="14" height="14"></i> Ver loja</a>
+        <a class="btn btn-sm btn-ghost" href="https://plantaodacerveja.com.br" target="_blank" rel="noopener"><i data-lucide="external-link" width="14" height="14"></i><span class="lbl"> Ver loja</span></a>
         <button class="store-status closed" id="store-status-btn" data-open="0"><span class="dot"></span>Carregando…</button>
         <button class="btn btn-primary btn-sm" onclick="openNew()"><i data-lucide="plus" width="15" height="15"></i> Novo produto</button>
       </div>
