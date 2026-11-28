@@ -21,6 +21,8 @@ match ($method) {
         // Public tracking by order_number + phone (no auth required)
         if (!empty($_GET['order_number']) && !empty($_GET['phone'])) {
             $phone = preg_replace('/\D/', '', $_GET['phone']);
+            require_once __DIR__ . '/../lib/reconcile.php';
+            reconcile_online_payments($pdo, trim($_GET['order_number']), 6);
             $s = $pdo->prepare(
                 'SELECT o.order_number, o.status, o.payment_status, o.created_at, o.total, o.payment_method, o.delivery_type,
                         o.address_street, o.address_number,
@@ -69,6 +71,10 @@ match ($method) {
             unset($row['items_json']);
             json_ok($row);
         }
+
+        // Confere na Pagar.me PIX/cartão pendentes (não depende só do webhook)
+        require_once __DIR__ . '/../lib/reconcile.php';
+        reconcile_online_payments($pdo, null, 15);
 
         $where  = '1=1';
         $vals   = [];

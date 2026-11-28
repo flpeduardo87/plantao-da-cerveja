@@ -399,6 +399,21 @@ class PagarMe {
         return null;
     }
 
+    /**
+     * Consulta um pedido na Pagar.me pelo nosso código (order_number).
+     * Retorna ['status' => paid|pending|failed|canceled, 'charge_status' => ...] ou null se não existir.
+     */
+    public function findOrderByCode(string $code): ?array {
+        $res = $this->request('GET', '/orders?code=' . rawurlencode($code) . '&size=1');
+        $o = $res['data'][0] ?? null;
+        if (!$o) return null;
+        $charge = $o['charges'][0] ?? [];
+        return [
+            'status'        => (string)($o['status'] ?? ''),
+            'charge_status' => (string)($charge['status'] ?? ''),
+        ];
+    }
+
     private function request(string $method, string $path, array $payload = []): array {
         $url = $this->baseUrl . $path;
         $ch  = curl_init($url);

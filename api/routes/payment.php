@@ -72,6 +72,10 @@ if ($orderNumber) {
     $vals   = [];
     $where  = 'order_number = ?';
 
+    if ($update['payment_status'] === 'paid') {
+        $where .= " AND payment_status <> 'paid'";   // só notifica na 1ª confirmação (evita aviso duplicado)
+    }
+
     if ($update['payment_status'] === 'failed') {
         // Nunca sobrescreve um pagamento já aprovado ou estornado com "falhou"
         $sets[] = "payment_status = IF(payment_status IN ('pending','failed'), 'failed', payment_status)";
@@ -94,13 +98,13 @@ if ($orderNumber) {
     }
 
     $vals[] = $orderNumber;
-    $pdo->prepare('UPDATE orders SET ' . implode(', ', $sets) . " WHERE $where")
-        ->execute($vals);
+    $upd = $pdo->prepare('UPDATE orders SET ' . implode(', ', $sets) . " WHERE $where");
+    $upd->execute($vals);
 
     // Pagamento online confirmado: o pedido entra no painel como "Novo" (toca o alarme) e o lojista é avisado
     if ($update['payment_status'] === 'paid' && $prevRow
         && in_array($prevRow['payment_method'], ['pix', 'credit_card', 'debit_card'], true)
-        && $prevRow['payment_status'] !== 'paid') {
+        && $upd->rowCount() > 0) {
         try {
             require_once __DIR__ . '/../lib/notify.php';
             notify_new_order($pdo, $orderNumber);
