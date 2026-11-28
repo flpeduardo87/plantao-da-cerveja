@@ -155,6 +155,9 @@ match ($method) {
             foreach ($ps->fetchAll() as $p) $priceMap[$p['id']] = $p;
         }
 
+        require_once __DIR__ . '/../lib/promo.php';
+        $promos = promos_load($pdo);
+
         $subtotalCents = 0;
         $hasReturnableItems = false;
         $lineItems = [];
@@ -179,9 +182,16 @@ match ($method) {
                 preg_match('/^.{0,175}/us', $name, $shortName);
                 $name = $shortName[0] . ' (troca de casco)';
             }
-            $unitCents = (int)round($price * 100) + ($returning ? 0 : (int)round($deposit * 100));
-            $lineCents = $unitCents * $qty;
-            $lineItems[] = ['product_id' => $pid ?: null, 'name' => $name, 'qty' => $qty, 'price' => $unitCents / 100, 'total' => $lineCents / 100];
+            $depositCents = $returning ? 0 : (int)round($deposit * 100);
+            $unitCents = (int)round($price * 100) + $depositCents;
+            // Promoção "leve 2": 2ª unidade com preço promocional (casco continua integral)
+            $promo = isset($priceMap[$pid]) ? ($promos[$pid] ?? null) : null;
+            [$fullQty, $promoQty] = promo_split($qty, $promo);
+            $promoUnit = $promoQty ? min((int)round($price * 100), $promo['second_cents']) + $depositCents : $unitCents;
+            $lineCents = $unitCents * $fullQty + $promoUnit * $promoQty;
+            $parts = [['qty' => $fullQty, 'price' => $unitCents / 100, 'name' => $name]];
+            if ($promoQty) $parts[] = ['qty' => $promoQty, 'price' => $promoUnit / 100, 'name' => $name . ' (2ª unidade promo)'];
+            $lineItems[] = ['product_id' => $pid ?: null, 'name' => $name, 'qty' => $qty, 'price' => $unitCents / 100, 'total' => $lineCents / 100, 'parts' => $parts];
             $subtotalCents += $lineCents;
         }
 
@@ -289,7 +299,15 @@ match ($method) {
             json_err('Erro ao salvar pedido: ' . $e->getMessage(), 500);
         }
 
-        $paymentItems = $lineItems;
+        // Itens enviados à Pagar.me: linhas promo viram duas (preço normal + preço promo) para a soma bater
+        $paymentItems = [];
+        foreach ($lineItems as $li) {
+            foreach ($li['parts'] as $part) {
+                if ($part['qty'] > 0) {
+                    $paymentItems[] = ['product_id' => $li['product_id'], 'name' => $part['name'], 'qty' => $part['qty'], 'price' => $part['price']];
+                }
+            }
+        }
         if ($deliveryFee > 0) {
             $paymentItems[] = ['product_id' => 'delivery-fee', 'name' => 'Taxa de entrega', 'qty' => 1, 'price' => $deliveryFee];
         }

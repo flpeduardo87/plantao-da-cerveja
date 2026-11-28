@@ -9,7 +9,7 @@ require_once __DIR__ . '/../lib/delivery.php';
 
 $pdo = db();
 
-$PUBLIC_KEYS = ['store_name','min_order','delivery_fee','delivery_rates','delivery_time_min','delivery_time_max','store_open','store_whatsapp','store_hours','pix_key'];
+$PUBLIC_KEYS = ['store_name','min_order','delivery_fee','delivery_rates','delivery_time_min','delivery_time_max','store_open','store_whatsapp','store_hours','pix_key','promos'];
 
 // Shared upsert logic
 $upsert = function (array $d) use ($pdo): void {
@@ -17,7 +17,7 @@ $upsert = function (array $d) use ($pdo): void {
     if (isset($d['key'])) $d = [$d['key'] => $d['value'] ?? ''];
     // Match only canonical keys before the database applies its case-insensitive collation.
     $allowed = ['store_name','min_order','delivery_fee','delivery_rates','delivery_time_min',
-        'delivery_time_max','store_open','store_whatsapp','store_hours','pix_key',
+        'delivery_time_max','store_open','store_whatsapp','store_hours','pix_key','promos',
         'fonnte_token','stone_client_id','stone_client_secret','stone_sandbox'];
     if (array_key_exists('delivery_rates', $d)) {
         $email = trim((string)($d['delivery_admin_email'] ?? ''));
@@ -39,6 +39,23 @@ $upsert = function (array $d) use ($pdo): void {
         }
         $d['delivery_rates'] = json_encode($rates, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         if (strlen($d['delivery_rates']) > 65535) json_err('A tabela de taxas é grande demais.');
+    }
+    if (array_key_exists('promos', $d)) {
+        $list = is_string($d['promos']) ? json_decode($d['promos'], true) : $d['promos'];
+        if (!is_array($list) || count($list) > 100) json_err('Promoções inválidas.');
+        $clean = [];
+        foreach ($list as $p) {
+            if (!is_array($p) || (int)($p['product_id'] ?? 0) <= 0) json_err('Escolha um produto válido para cada promoção.');
+            $second = (int)($p['second_cents'] ?? 0);
+            if ($second <= 0 || $second > 99999999) json_err('Informe o preço promocional da 2ª unidade.');
+            $clean[] = [
+                'product_id'   => (int)$p['product_id'],
+                'second_cents' => $second,
+                'rule'         => in_array($p['rule'] ?? '', ['pair', 'once', 'all'], true) ? $p['rule'] : 'pair',
+                'active'       => !empty($p['active']),
+            ];
+        }
+        $d['promos'] = json_encode($clean, JSON_UNESCAPED_UNICODE);
     }
     $d = array_intersect_key($d, array_flip($allowed));
     if (!$d) json_err('Nenhuma configuração válida foi informada.');

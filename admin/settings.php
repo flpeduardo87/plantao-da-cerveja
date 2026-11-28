@@ -162,6 +162,43 @@
         </div>
       </div>
 
+      <!-- Promoções: leve 2 -->
+      <div class="card">
+        <div class="card-header">
+          <div class="ch-icon amber"><i data-lucide="tag" width="14" height="14"></i></div>
+          <h2>Promoções — 2ª unidade com desconto</h2>
+        </div>
+        <div class="card-body">
+          <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:9px;padding:12px 14px;margin-bottom:14px;font-size:12.5px;color:#92400E;line-height:1.6">
+            Escolha o produto, o preço da <strong>2ª unidade</strong> e como a promoção conta. Ela aparece na loja (etiqueta no produto, na sacola e no total) e vale também no servidor. Para encerrar, desmarque "Ativa" ou remova.
+          </div>
+          <div id="promo-list" style="margin-bottom:14px"></div>
+          <div class="form-grid" style="margin-bottom:14px;align-items:end">
+            <div class="field form-full">
+              <label>Produto</label>
+              <input type="text" id="promo-product" list="promo-products" placeholder="Digite para buscar (ex: Skol 12 Latas)" autocomplete="off">
+              <datalist id="promo-products"></datalist>
+            </div>
+            <div class="field">
+              <label>Preço da 2ª unidade (R$)</label>
+              <input type="text" id="promo-second" inputmode="decimal" placeholder="29,99">
+            </div>
+            <div class="field">
+              <label>Como conta</label>
+              <select id="promo-rule">
+                <option value="pair">A cada par (1ª normal + 2ª promo; 4 un = 2 pares)</option>
+                <option value="once">Só uma vez por pedido (apenas a 2ª unidade)</option>
+                <option value="all">Da 2ª em diante (todas depois da 1ª)</option>
+              </select>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost" onclick="addPromo()">+ Adicionar promoção</button>
+            <button type="button" class="btn btn-primary" id="btn-save-promos" onclick="savePromos()">Salvar promoções</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Chave PIX -->
       <div class="card">
         <div class="card-header">
@@ -331,6 +368,7 @@ async function loadSettings() {
     if (data.pix_key)         document.getElementById('s-pix-key').value               = data.pix_key;
     if (data.stone_client_id) document.getElementById('s-stone-client-id').placeholder = '(configurado)';
     buildHoursGrid(data.store_hours ? (typeof data.store_hours === 'string' ? JSON.parse(data.store_hours) : data.store_hours) : null);
+    initPromos(data.promos);
   } catch (e) {
     buildHoursGrid(null);
     toast(e.message, 'error');
@@ -412,6 +450,63 @@ async function saveSecrets(e) {
     if (token) { document.getElementById('s-fonnte-token').value = ''; document.getElementById('s-fonnte-token').placeholder = '(configurado)'; }
   } catch (e) { toast(e.message, 'error'); }
   finally { btn.disabled = false; btn.textContent = 'Salvar WhatsApp'; }
+}
+
+
+/* ── Promoções: 2ª unidade ── */
+let _promoProducts = [];
+let _promos = [];
+const PROMO_RULES = { pair: 'A cada par', once: 'Só 1x por pedido', all: 'Da 2ª em diante' };
+const brl = c => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const promoLabel = p => `${p.name} · ${brl(Math.round(Number(p.price) * 100))} (#${p.id})`;
+
+async function initPromos(raw) {
+  try { const l = typeof raw === 'string' ? JSON.parse(raw || '[]') : (raw || []); _promos = Array.isArray(l) ? l : []; } catch { _promos = []; }
+  try {
+    const r = await api('/products?all=1');
+    _promoProducts = Array.isArray(r) ? r : (r.data || []);
+    document.getElementById('promo-products').innerHTML = _promoProducts.map(p => `<option value="${promoLabel(p).replace(/"/g, '&quot;')}"></option>`).join('');
+  } catch {}
+  renderPromos();
+}
+
+function renderPromos() {
+  const box = document.getElementById('promo-list');
+  if (!_promos.length) { box.innerHTML = '<div style="font-size:13px;color:var(--fg-2)">Nenhuma promoção cadastrada.</div>'; return; }
+  box.innerHTML = _promos.map((p, i) => {
+    const prod = _promoProducts.find(x => Number(x.id) === Number(p.product_id));
+    const name = prod ? prod.name : `Produto #${p.product_id}`;
+    const price = prod ? brl(Math.round(Number(prod.price) * 100)) : '—';
+    return `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--border);border-radius:10px;margin-bottom:8px">
+      <div style="flex:1;min-width:200px"><strong style="font-size:13.5px">${name.replace(/</g, '&lt;')}</strong>
+        <div style="font-size:12px;color:var(--fg-2)">Normal ${price} · 2ª unidade <strong>${brl(p.second_cents)}</strong> · ${PROMO_RULES[p.rule] || PROMO_RULES.pair}</div></div>
+      <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;margin:0"><input type="checkbox" ${p.active ? 'checked' : ''} onchange="_promos[${i}].active=this.checked"> Ativa</label>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="_promos.splice(${i},1);renderPromos()">Remover</button>
+    </div>`;
+  }).join('');
+}
+
+function addPromo() {
+  const m = /\(#(\d+)\)\s*$/.exec(document.getElementById('promo-product').value);
+  const prod = m && _promoProducts.find(x => Number(x.id) === Number(m[1]));
+  if (!prod) { toast('Escolha um produto da lista', 'error'); return; }
+  const cents = Math.round(parseFloat(String(document.getElementById('promo-second').value).replace(/\./g, '').replace(',', '.')) * 100);
+  if (!cents || cents <= 0) { toast('Informe o preço da 2ª unidade', 'error'); return; }
+  if (cents >= Math.round(Number(prod.price) * 100)) { toast('O preço da 2ª unidade deve ser menor que o preço normal', 'error'); return; }
+  if (_promos.some(p => Number(p.product_id) === Number(prod.id))) { toast('Esse produto já tem promoção. Remova a atual para criar outra.', 'error'); return; }
+  _promos.push({ product_id: Number(prod.id), second_cents: cents, rule: document.getElementById('promo-rule').value, active: true });
+  document.getElementById('promo-product').value = ''; document.getElementById('promo-second').value = '';
+  renderPromos();
+  toast('Promoção adicionada. Clique em "Salvar promoções" para publicar.');
+}
+
+async function savePromos() {
+  const btn = document.getElementById('btn-save-promos'); btn.disabled = true; btn.textContent = 'Salvando…';
+  try {
+    await api('/settings', { method: 'PUT', body: JSON.stringify({ promos: JSON.stringify(_promos) }) });
+    toast('Promoções salvas');
+  } catch (e) { toast(e.message, 'error'); }
+  finally { btn.disabled = false; btn.textContent = 'Salvar promoções'; }
 }
 
 async function savePix(e) {
