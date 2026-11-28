@@ -186,8 +186,8 @@
             <div class="field">
               <label>Como conta</label>
               <select id="promo-rule">
+                <option value="once" selected>Só a 2ª unidade do pedido (3 un = 1ª e 3ª normais)</option>
                 <option value="pair">A cada par (1ª normal + 2ª promo; 4 un = 2 pares)</option>
-                <option value="once">Só uma vez por pedido (apenas a 2ª unidade)</option>
                 <option value="all">Da 2ª em diante (todas depois da 1ª)</option>
               </select>
             </div>
