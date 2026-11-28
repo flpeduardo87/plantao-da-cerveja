@@ -424,20 +424,92 @@ async function _savePushSub(sub) {
 /* Alarme alto de novo pedido: sirene (onda dente-de-serra, volume máximo) + vibração */
 let _alarmCtx;
 function alertsMuted() { try { return localStorage.getItem('alertsMuted') === '1'; } catch { return false; } }
+/* Sons disponíveis (escolha por aparelho em Configurações → Som do alerta) */
+const ALERT_SOUNDS = {
+  sino:       { label: 'Sino suave',          desc: 'Três badaladas macias' },
+  campainha:  { label: 'Campainha (ding-dong)', desc: 'Dois tons, tipo porta de loja' },
+  notificacao:{ label: 'Notificação',         desc: 'Notas curtas subindo, estilo celular' },
+  caixa:      { label: 'Caixa registradora',  desc: 'Ka-ching de venda' },
+  bipe:       { label: 'Bipe discreto',       desc: 'Bipes curtos e baixos' },
+  sirene:     { label: 'Sirene (alta)',       desc: 'A sirene forte de antes' },
+};
+const ALERT_VOLS = { baixo: 0.35, medio: 0.7, alto: 1.0 };
+function getAlertSound() { try { const v = localStorage.getItem('alertSound'); return ALERT_SOUNDS[v] ? v : 'sino'; } catch { return 'sino'; } }
+function getAlertVol()   { try { const v = localStorage.getItem('alertVol');   return ALERT_VOLS[v] ? v : 'medio'; } catch { return 'medio'; } }
+
+// nota com ataque rápido e queda exponencial (soa como sino/campainha)
+function _note(ctx, out, t, freq, dur, vol, type, partials) {
+  (partials || [[1, 1]]).forEach(([mult, amp]) => {
+    const osc = ctx.createOscillator(), g = ctx.createGain();
+    osc.type = type || 'sine';
+    osc.frequency.setValueAtTime(freq * mult, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol * amp, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g); g.connect(out);
+    osc.start(t); osc.stop(t + dur + 0.05);
+  });
+}
+const _SOUND_FN = {
+  sino(ctx, out, t0) {
+    [0, 1.2, 2.4].forEach(d => _note(ctx, out, t0 + d, 784, 1.6, 0.5, 'sine', [[1, 1], [2.76, 0.35], [5.4, 0.12]]));
+  },
+  campainha(ctx, out, t0) {
+    [0, 1.6].forEach(d => {
+      _note(ctx, out, t0 + d,        659, 0.9, 0.6, 'sine', [[1, 1], [2, 0.25]]);
+      _note(ctx, out, t0 + d + 0.55, 523, 1.1, 0.6, 'sine', [[1, 1], [2, 0.25]]);
+    });
+  },
+  notificacao(ctx, out, t0) {
+    [0, 1.3].forEach(d => [784, 988, 1175].forEach((f, i) => _note(ctx, out, t0 + d + i * 0.17, f, 0.35, 0.45, 'triangle')));
+  },
+  caixa(ctx, out, t0) {
+    [0, 1.6].forEach(d => {
+      _note(ctx, out, t0 + d,        1568, 0.12, 0.35, 'square');
+      _note(ctx, out, t0 + d + 0.09, 2093, 1.1,  0.45, 'sine', [[1, 1], [1.5, 0.5], [2, 0.25]]);
+      _note(ctx, out, t0 + d + 0.09, 2637, 0.9,  0.25, 'sine');
+    });
+  },
+  bipe(ctx, out, t0) {
+    for (let i = 0; i < 4; i++) _note(ctx, out, t0 + i * 0.45, 880, 0.18, 0.4, 'sine');
+  },
+};
+
+function _alarmEnv() {
+  if (!_alarmCtx) _alarmCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const ctx = _alarmCtx;
+  if (ctx.state === 'suspended') ctx.resume();
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -24; comp.knee.value = 12; comp.ratio.value = 12;
+  comp.attack.value = 0.003; comp.release.value = 0.15;
+  const master = ctx.createGain();
+  master.gain.value = ALERT_VOLS[getAlertVol()];
+  comp.connect(master); master.connect(ctx.destination);
+  return { ctx, comp };
+}
+// toca um som específico (usado na tela de configurações para pré-ouvir)
+function previewAlertSound(id) {
+  try {
+    const { ctx, comp } = _alarmEnv();
+    if (id === 'sirene') _sirenAlta(ctx, comp); else _SOUND_FN[id](ctx, comp, ctx.currentTime + 0.02);
+  } catch {}
+}
+
 function playAlarm() {
   if (alertsMuted()) return;
   try {
-    if (!_alarmCtx) _alarmCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const ctx = _alarmCtx;
-    if (ctx.state === 'suspended') ctx.resume();
-    // Compressor evita distorção e deixa o som mais "cheio"/alto
-    const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -24; comp.knee.value = 12; comp.ratio.value = 12;
-    comp.attack.value = 0.003; comp.release.value = 0.15;
-    const master = ctx.createGain();
-    master.gain.value = 1.0;
-    comp.connect(master); master.connect(ctx.destination);
-
+    const { ctx, comp } = _alarmEnv();
+    const snd = getAlertSound();
+    if (snd !== 'sirene') {
+      _SOUND_FN[snd](ctx, comp, ctx.currentTime + 0.02);
+      if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+      return;
+    }
+    _sirenAlta(ctx, comp);
+  } catch {}
+}
+function _sirenAlta(ctx, comp) {
+  try {
     const t0 = ctx.currentTime;
     const BEEPS = 14;          // ~4,5 segundos
     const STEP  = 0.32;

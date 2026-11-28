@@ -162,6 +162,24 @@
         </div>
       </div>
 
+      <!-- Som do alerta (por aparelho) -->
+      <div class="card">
+        <div class="card-header">
+          <div class="ch-icon amber"><i data-lucide="volume-2" width="14" height="14"></i></div>
+          <h2>Som do alerta de pedido</h2>
+        </div>
+        <div class="card-body">
+          <div style="font-size:12.5px;color:var(--fg-2);line-height:1.6;margin-bottom:12px">
+            Toque em <strong>▶ Ouvir</strong> para testar e em <strong>Usar</strong> para escolher. A escolha vale só para <strong>este aparelho</strong> (faça também no computador/celular da loja). O som continua repetindo até o pedido ser aceito.
+          </div>
+          <div style="margin-bottom:14px">
+            <label style="display:block;font-size:12px;font-weight:600;color:var(--fg-2);margin-bottom:6px">Volume</label>
+            <div id="vol-opts" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+          </div>
+          <div id="sound-list" style="display:grid;gap:8px"></div>
+        </div>
+      </div>
+
       <!-- Promoções: leve 2 -->
       <div class="card">
         <div class="card-header">
@@ -307,7 +325,7 @@
 }
 </style>
 
-<script src="assets/app.js?v=16"></script>
+<script src="assets/app.js?v=17"></script>
 <script>
 const DAYS = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
 const DAYS_DEFAULT = {
@@ -499,6 +517,25 @@ function addPromo() {
   renderPromos();
   toast('Promoção adicionada. Clique em "Salvar promoções" para publicar.');
 }
+
+function renderSounds() {
+  const cur = getAlertSound(), vol = getAlertVol();
+  const names = { baixo: 'Baixo', medio: 'Médio', alto: 'Alto' };
+  document.getElementById('vol-opts').innerHTML = Object.keys(ALERT_VOLS).map(v =>
+    `<button type="button" class="btn btn-sm ${v === vol ? 'btn-primary' : 'btn-ghost'}" onclick="setAlertVol('${v}')">${names[v]}</button>`).join('');
+  document.getElementById('sound-list').innerHTML = Object.entries(ALERT_SOUNDS).map(([id, s]) => `
+    <div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border:1.5px solid ${id === cur ? 'var(--amber)' : 'var(--border)'};border-radius:10px;background:${id === cur ? '#FFFBEB' : '#fff'}">
+      <div style="flex:1;min-width:0">
+        <div style="font-weight:700;font-size:13.5px">${s.label}${id === cur ? ' <span style="color:#16A34A;font-size:11px">· em uso</span>' : ''}</div>
+        <div style="font-size:12px;color:var(--fg-2)">${s.desc}</div>
+      </div>
+      <button type="button" class="btn btn-sm btn-ghost" onclick="previewAlertSound('${id}')">▶ Ouvir</button>
+      <button type="button" class="btn btn-sm ${id === cur ? 'btn-primary' : 'btn-ghost'}" onclick="setAlertSound('${id}')">${id === cur ? 'Em uso' : 'Usar'}</button>
+    </div>`).join('');
+}
+function setAlertSound(id) { try { localStorage.setItem('alertSound', id); } catch {} renderSounds(); toast('Som escolhido: ' + ALERT_SOUNDS[id].label); }
+function setAlertVol(v)    { try { localStorage.setItem('alertVol', v); } catch {} renderSounds(); previewAlertSound(getAlertSound()); }
+renderSounds();
 
 async function savePromos() {
   const btn = document.getElementById('btn-save-promos'); btn.disabled = true; btn.textContent = 'Salvando…';
