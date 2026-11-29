@@ -272,9 +272,9 @@ button,a,input,select,textarea,[role="button"]{touch-action:manipulation;}
 }
 @media(min-width:900px){.feed{padding-bottom:0;}}
 .cat-strip{
-  --cat-bg:#111;
-  background:#111;padding:12px 0;position:sticky;top:-2px;z-index:20;
-  box-shadow:0 -3px 0 #111,0 2px 8px rgba(0,0,0,.06);
+  --cat-bg:var(--bg);
+  background:var(--bg);padding:12px 0;position:sticky;top:-2px;z-index:20;
+  box-shadow:0 -3px 0 var(--bg),0 2px 8px rgba(0,0,0,.06);
 }
 .cat-strip::after{
   content:'';position:absolute;right:0;top:0;bottom:0;width:52px;
@@ -292,11 +292,11 @@ button,a,input,select,textarea,[role="button"]{touch-action:manipulation;}
   flex-shrink:0;cursor:pointer;padding:6px 10px;border-radius:var(--r-sm);
   transition:background .15s;border:none;background:transparent;
 }
-.cat-pill:hover{background:rgba(255,255,255,.08);}
+.cat-pill:hover{background:var(--bg-2);}
 .cat-pill.on{background:var(--amber);}
-.cat-pill .em{font-size:26px;line-height:1;color:#fff;display:flex;align-items:center;justify-content:center;}
+.cat-pill .em{font-size:26px;line-height:1;color:var(--fg-2);display:flex;align-items:center;justify-content:center;}
 .cat-pill.on .em{color:#191A12;}
-.cat-pill .lb{font-size:13px;font-weight:500;font-family:'Inter',sans-serif;color:#E5E5E5;white-space:nowrap;}
+.cat-pill .lb{font-size:13px;font-weight:500;font-family:'Inter',sans-serif;color:var(--fg-2);white-space:nowrap;}
 .cat-pill.on .lb{color:#191A12;}
 /* ── Category grid ── */
 .cat-marquee-wrap{padding:12px 0 16px;position:relative;overflow:hidden;}
@@ -1138,6 +1138,9 @@ label{display:block;font-size:13px;font-weight:500;color:var(--fg-2);margin-bott
   /* Category strip — amber bar, text-only pills */
   .cat-strip{--cat-bg:#111;background:#111;padding:0;margin-bottom:12px;}
   .cat-strip::after{background:linear-gradient(to right,transparent,#111);}
+  .cat-strip{box-shadow:0 -3px 0 #111;}
+  .cat-pill:hover{background:rgba(255,255,255,.08);}
+  .cat-pill .em{color:#fff;}
   .cat-scroll{padding:0 40px;gap:0;}
   .cat-pill{
     flex-direction:row;gap:0;padding:14px 18px;
