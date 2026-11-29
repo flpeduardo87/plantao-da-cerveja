@@ -18,6 +18,33 @@ match ($method) {
                           AND updated_at <= (NOW() - INTERVAL 30 MINUTE)");
         } catch (\Throwable $e) { error_log('auto-entrega: ' . $e->getMessage()); }
 
+        // Rastreio público só pelo telefone: lista os pedidos recentes (dados mínimos, sem endereço/itens)
+        if (!empty($_GET['phone']) && empty($_GET['order_number'])) {
+            $phone = preg_replace('/\D/', '', $_GET['phone']);
+            if (strlen($phone) < 10) json_err('Telefone inválido', 400);
+            usleep(400000); // freia varredura de telefones
+            require_once __DIR__ . '/../lib/reconcile.php';
+            $recent = "o.customer_phone = ? AND o.created_at >= (NOW() - INTERVAL 7 DAY)";
+            // Confere na Pagar.me os pagamentos online ainda pendentes deste telefone
+            $p = $pdo->prepare("SELECT o.order_number FROM orders o WHERE $recent
+                                AND o.payment_method IN ('pix','credit_card','debit_card')
+                                AND o.payment_status IN ('pending','processing') LIMIT 5");
+            $p->execute([$phone]);
+            foreach ($p->fetchAll(\PDO::FETCH_COLUMN) as $num) { reconcile_online_payments($pdo, $num, 6); }
+            $s = $pdo->prepare(
+                "SELECT o.order_number, o.status, o.created_at, o.total, o.delivery_type
+                 FROM orders o
+                 WHERE $recent
+                   AND NOT (
+                        (o.payment_method = 'pix' AND o.payment_status IN ('pending','processing','failed') AND o.status IN ('new','cancelled'))
+                     OR (o.payment_method IN ('credit_card','debit_card') AND o.payment_status IN ('pending','processing') AND o.status = 'new')
+                   )
+                 ORDER BY o.created_at DESC LIMIT 5"
+            );
+            $s->execute([$phone]);
+            json_ok(['success' => true, 'orders' => $s->fetchAll()]);
+        }
+
         // Public tracking by order_number + phone (no auth required)
         if (!empty($_GET['order_number']) && !empty($_GET['phone'])) {
             $phone = preg_replace('/\D/', '', $_GET['phone']);
@@ -25,7 +52,6 @@ match ($method) {
             reconcile_online_payments($pdo, trim($_GET['order_number']), 6);
             $s = $pdo->prepare(
                 'SELECT o.order_number, o.status, o.payment_status, o.created_at, o.total, o.payment_method, o.delivery_type,
-                        o.address_street, o.address_number,
                         GROUP_CONCAT(
                             JSON_OBJECT(
                                 "product_name", oi.product_name,

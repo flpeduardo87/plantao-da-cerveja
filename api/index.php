@@ -57,7 +57,7 @@ function body(): array {
 require_once __DIR__ . '/lib/auth.php';
 $needsAdmin = match ($route) {
     'orders'     => !($method === 'POST'
-                      || ($method === 'GET' && !empty($_GET['order_number']) && !empty($_GET['phone']))),
+                      || ($method === 'GET' && !empty($_GET['phone']))),   // rastreio público: telefone (+ nº do pedido opcional)
     'products'   => $method !== 'GET' || !empty($_GET['all']),
     'categories' => $method !== 'GET' || !empty($_GET['all']),
     'settings'   => $method !== 'GET' || $sub === 'all',
