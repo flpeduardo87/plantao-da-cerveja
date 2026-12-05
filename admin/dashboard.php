@@ -123,7 +123,7 @@
   </div>
 </div>
 
-<script src="assets/app.js?v=17"></script>
+<script src="assets/app.js?v=18"></script>
 <script>
 window.__ownAlarm = true;
 let lastNewCount = 0;

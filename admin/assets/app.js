@@ -266,6 +266,7 @@ async function viewOrder(id) {
       </ul>
       <div style="margin-top:14px;border-top:1px solid var(--border);padding-top:12px">
         <div style="display:flex;justify-content:space-between;font-size:12.5px;color:var(--fg-2);margin-bottom:5px"><span>Subtotal</span><span>${fmtMoney(o.subtotal)}</span></div>
+        ${parseFloat(o.discount) > 0 ? `<div style="display:flex;justify-content:space-between;font-size:12.5px;color:#16A34A;margin-bottom:5px"><span>Cupom ${o.coupon_code}</span><span>- ${fmtMoney(o.discount)}</span></div>` : ''}
         <div style="display:flex;justify-content:space-between;font-size:12.5px;color:var(--fg-2);margin-bottom:8px"><span>Taxa de entrega</span><span>${fmtMoney(o.delivery_fee)}</span></div>
         <div style="display:flex;justify-content:space-between;font-size:15px;font-weight:800"><span>Total</span><span>${fmtMoney(o.total)}</span></div>
       </div>`;
@@ -353,6 +354,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 <div class="sec"><div class="sec-title">Itens</div>${items}</div>
 <div class="totals">
   <div class="tot-row"><span>Subtotal</span><span>${fmtMoney(o.subtotal)}</span></div>
+  ${parseFloat(o.discount) > 0 ? `<div class="tot-row"><span>Cupom ${o.coupon_code}</span><span>- ${fmtMoney(o.discount)}</span></div>` : ''}
   <div class="tot-row"><span>Taxa de entrega</span><span>${fmtMoney(o.delivery_fee)}</span></div>
   <div class="tot-final"><span>TOTAL</span><span>${fmtMoney(o.total)}</span></div>
 </div>
@@ -381,6 +383,7 @@ function shareOrderWhatsapp(o) {
     + (o.address_reference ? `*Ref:* ${o.address_reference}\n` : '')
     + `\n*Itens:*\n${items}\n\n`
     + `*Subtotal:* ${fmtMoney(o.subtotal)}\n`
+    + (parseFloat(o.discount) > 0 ? `*Cupom ${o.coupon_code}:* - ${fmtMoney(o.discount)}\n` : '')
     + (parseFloat(o.delivery_fee) > 0 ? `*Entrega:* ${fmtMoney(o.delivery_fee)}\n` : '')
     + `*Total:* ${fmtMoney(o.total)}\n`
     + `*Pagamento:* ${fmtPayment(o.payment_method)}`;

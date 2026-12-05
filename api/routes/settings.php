@@ -17,7 +17,7 @@ $upsert = function (array $d) use ($pdo): void {
     if (isset($d['key'])) $d = [$d['key'] => $d['value'] ?? ''];
     // Match only canonical keys before the database applies its case-insensitive collation.
     $allowed = ['store_name','min_order','delivery_fee','delivery_rates','delivery_time_min',
-        'delivery_time_max','store_open','store_whatsapp','store_hours','pix_key','promos',
+        'delivery_time_max','store_open','store_whatsapp','store_hours','pix_key','promos','coupons',
         'fonnte_token','stone_client_id','stone_client_secret','stone_sandbox'];
     if (array_key_exists('delivery_rates', $d)) {
         $email = trim((string)($d['delivery_admin_email'] ?? ''));
@@ -56,6 +56,11 @@ $upsert = function (array $d) use ($pdo): void {
             ];
         }
         $d['promos'] = json_encode($clean, JSON_UNESCAPED_UNICODE);
+    }
+    if (array_key_exists('coupons', $d)) {
+        require_once __DIR__ . '/../lib/coupon.php';
+        $d['coupons'] = json_encode(coupons_clean($d['coupons']), JSON_UNESCAPED_UNICODE);
+        coupons_ensure_schema($pdo);
     }
     $d = array_intersect_key($d, array_flip($allowed));
     if (!$d) json_err('Nenhuma configuração válida foi informada.');

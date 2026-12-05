@@ -218,6 +218,47 @@
         </div>
       </div>
 
+      <!-- Cupons -->
+      <div class="card">
+        <div class="card-header">
+          <div class="ch-icon amber"><i data-lucide="ticket" width="14" height="14"></i></div>
+          <h2>Cupons de desconto</h2>
+        </div>
+        <div class="card-body">
+          <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:9px;padding:12px 14px;margin-bottom:14px;font-size:12.5px;color:#92400E;line-height:1.6">
+            O desconto vale sobre os produtos. Não entra no frete nem no casco, e <strong>não acumula</strong> com a promoção da 2ª unidade. Para pausar um cupom, desmarque "Ativo".
+          </div>
+          <div id="coupon-list" style="margin-bottom:14px"></div>
+          <div class="form-grid" style="margin-bottom:14px;align-items:end">
+            <div class="field">
+              <label>Código</label>
+              <input type="text" id="cp-code" maxlength="20" placeholder="GELADA10" autocomplete="off" style="text-transform:uppercase">
+            </div>
+            <div class="field">
+              <label>Tipo</label>
+              <select id="cp-type"><option value="percent">Porcentagem (%)</option><option value="fixed">Valor fixo (R$)</option></select>
+            </div>
+            <div class="field">
+              <label>Desconto</label>
+              <input type="text" id="cp-value" inputmode="decimal" placeholder="10">
+            </div>
+            <div class="field">
+              <label>Pedido mínimo (R$, opcional)</label>
+              <input type="text" id="cp-min" inputmode="decimal" placeholder="0,00">
+            </div>
+            <div class="field">
+              <label>Vale até (opcional)</label>
+              <input type="date" id="cp-expires">
+            </div>
+            <div class="field">
+              <label>Limite de usos (opcional)</label>
+              <input type="number" id="cp-max" min="0" step="1" placeholder="sem limite">
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-add-coupon" onclick="addCoupon()">Criar cupom</button>
+        </div>
+      </div>
+
       <!-- Chave PIX -->
       <div class="card">
         <div class="card-header">
@@ -326,7 +367,7 @@
 }
 </style>
 
-<script src="assets/app.js?v=17"></script>
+<script src="assets/app.js?v=18"></script>
 <script>
 const DAYS = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
 const DAYS_DEFAULT = {
@@ -546,6 +587,75 @@ async function savePromos() {
   } catch (e) { toast(e.message, 'error'); }
   finally { btn.disabled = false; btn.textContent = 'Salvar promoções'; }
 }
+
+/* ── Cupons ── */
+let _coupons = null; // null = ainda não carregou (evita sobrescrever a lista salva)
+const money = v => Math.round(parseFloat(String(v).replace(/\./g, '').replace(',', '.')) * 100) || 0;
+
+async function loadCoupons() {
+  try {
+    const all = await api('/settings/all');
+    const list = JSON.parse(all.coupons || '[]');
+    _coupons = Array.isArray(list) ? list : [];
+    renderCoupons();
+  } catch (e) { toast('Não consegui carregar os cupons: ' + e.message, 'error'); }
+}
+
+function renderCoupons() {
+  const box = document.getElementById('coupon-list');
+  if (!_coupons.length) { box.innerHTML = '<div style="font-size:13px;color:var(--fg-2)">Nenhum cupom cadastrado.</div>'; return; }
+  box.innerHTML = _coupons.map((c, i) => {
+    const info = [
+      c.type === 'fixed' ? brl(c.value) + ' de desconto' : c.value + '% de desconto',
+      c.min_cents ? 'mínimo ' + brl(c.min_cents) : '',
+      c.expires ? 'até ' + c.expires.split('-').reverse().join('/') : '',
+      c.max_uses ? 'limite de ' + c.max_uses + ' usos' : '',
+    ].filter(Boolean).join(' · ');
+    return `<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)">
+      <div style="flex:1;min-width:0"><strong style="font-size:13.5px">${c.code}</strong>
+        <div style="font-size:12px;color:var(--fg-2)">${info}</div></div>
+      <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;margin:0"><input type="checkbox" ${c.active ? 'checked' : ''} onchange="toggleCoupon(${i}, this.checked)"> Ativo</label>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="removeCoupon(${i})">Remover</button>
+    </div>`;
+  }).join('');
+}
+
+async function saveCoupons(next, msg) {
+  try {
+    await api('/settings', { method: 'PUT', body: JSON.stringify({ coupons: JSON.stringify(next) }) });
+    _coupons = next;
+    toast(msg);
+    return true;
+  } catch (e) { toast(e.message, 'error'); return false; }
+  finally { renderCoupons(); }
+}
+
+const toggleCoupon = (i, on) => saveCoupons(_coupons.map((c, n) => n === i ? { ...c, active: on } : c), on ? 'Cupom ativado' : 'Cupom pausado');
+function removeCoupon(i) {
+  if (!confirm('Remover o cupom ' + _coupons[i].code + '?')) return;
+  saveCoupons(_coupons.filter((_, n) => n !== i), 'Cupom removido');
+}
+
+async function addCoupon() {
+  if (_coupons === null) { toast('Os cupons ainda não carregaram. Atualize a página.', 'error'); return; }
+  const code = document.getElementById('cp-code').value.trim().toUpperCase();
+  const type = document.getElementById('cp-type').value;
+  const raw  = document.getElementById('cp-value').value;
+  const value = type === 'fixed' ? money(raw) : parseInt(raw, 10) || 0;
+  if (!/^[A-Z0-9]{3,20}$/.test(code)) { toast('Código: de 3 a 20 letras ou números, sem espaços.', 'error'); return; }
+  if (_coupons.some(c => c.code === code)) { toast('Já existe um cupom com esse código.', 'error'); return; }
+  if (value <= 0 || (type === 'percent' && value > 90)) { toast('Informe o desconto (em %, de 1 a 90).', 'error'); return; }
+  const btn = document.getElementById('btn-add-coupon'); btn.disabled = true;
+  const ok = await saveCoupons([..._coupons, {
+    code, type, value, active: true,
+    min_cents: money(document.getElementById('cp-min').value),
+    expires: document.getElementById('cp-expires').value,
+    max_uses: parseInt(document.getElementById('cp-max').value, 10) || 0,
+  }], 'Cupom ' + code + ' criado');
+  if (ok) ['cp-code', 'cp-value', 'cp-min', 'cp-expires', 'cp-max'].forEach(id => document.getElementById(id).value = '');
+  btn.disabled = false;
+}
+loadCoupons();
 
 async function savePix(e) {
   e.preventDefault();

@@ -185,6 +185,7 @@ match ($method) {
         $promos = promos_load($pdo);
 
         $subtotalCents = 0;
+        $couponBaseCents = 0;
         $hasReturnableItems = false;
         $lineItems = [];
         foreach ($d['items'] as $item) {
@@ -219,6 +220,8 @@ match ($method) {
             if ($promoQty) $parts[] = ['qty' => $promoQty, 'price' => $promoUnit / 100, 'name' => $name . ' (2ª unidade promo)'];
             $lineItems[] = ['product_id' => $pid ?: null, 'name' => $name, 'qty' => $qty, 'price' => $unitCents / 100, 'total' => $lineCents / 100, 'parts' => $parts];
             $subtotalCents += $lineCents;
+            // Cupom não acumula com a promoção nem incide sobre o casco
+            if (isset($priceMap[$pid]) && !$promoQty) $couponBaseCents += (int)round($price * 100) * $qty;
         }
 
         if (!$lineItems) json_err('No valid items');
@@ -258,7 +261,22 @@ match ($method) {
 
             $deliveryFee = $rates[$neighborhood] / 100;
         }
-        $total = round($subtotal + $deliveryFee, 2);
+        $couponCode = strtoupper(trim((string)($d['coupon_code'] ?? '')));
+        $discountCents = 0;
+        if ($couponCode !== '') {
+            require_once __DIR__ . '/../lib/coupon.php';
+            // Trava por código para o limite de usos não estourar com pedidos simultâneos (solta ao fim da requisição)
+            $lock = $pdo->prepare('SELECT GET_LOCK(?, 5)');
+            $lock->execute(['coupon_' . substr($couponCode, 0, 20)]);
+            $applied = coupon_apply($pdo, $couponCode, $subtotalCents, $couponBaseCents);
+            if (isset($applied['error'])) json_err($applied['error'], 422);
+            $discountCents = $applied['discount_cents'];
+            if (($d['discount_cents'] ?? null) !== $discountCents) {
+                json_err('O desconto do cupom mudou. Aplique o cupom de novo e confira o total.', 422);
+            }
+        }
+        $discount = $discountCents / 100;
+        $total = round($subtotal - $discount + $deliveryFee, 2);
 
         if ($d['payment_method'] === 'credit_card') {
             $billing = $d['billing_address'] ?? [];
@@ -319,6 +337,10 @@ match ($method) {
                 $itemIns->execute([$orderId, $li['product_id'], $li['name'], $li['qty'], $li['price'], $li['total']]);
             }
 
+            if ($discountCents > 0) {
+                $pdo->prepare('UPDATE orders SET coupon_code = ?, discount = ? WHERE id = ?')->execute([$couponCode, $discount, $orderId]);
+            }
+
             $pdo->commit();
         } catch (\Throwable $e) {
             $pdo->rollBack();
@@ -333,6 +355,10 @@ match ($method) {
                     $paymentItems[] = ['product_id' => $li['product_id'], 'name' => $part['name'], 'qty' => $part['qty'], 'price' => $part['price']];
                 }
             }
+        }
+        // Com cupom, os produtos vão como um item só (a Pagar.me não aceita item negativo)
+        if ($discountCents > 0) {
+            $paymentItems = [['product_id' => 'order', 'name' => "Pedido {$orderNumber} com cupom {$couponCode}", 'qty' => 1, 'price' => ($subtotalCents - $discountCents) / 100]];
         }
         if ($deliveryFee > 0) {
             $paymentItems[] = ['product_id' => 'delivery-fee', 'name' => 'Taxa de entrega', 'qty' => 1, 'price' => $deliveryFee];

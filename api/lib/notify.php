@@ -34,6 +34,7 @@ function notify_new_order(PDO $pdo, string $orderNumber): void {
                     . (!empty($o['address_reference']) ? "*Ref:* {$o['address_reference']}\n" : ''))
             . "\n*Itens:*\n{$itemsText}\n\n"
             . "*Subtotal:* R$ " . number_format((float)$o['subtotal'], 2, ',', '.') . "\n"
+            . ((float)($o['discount'] ?? 0) > 0 ? "*Cupom {$o['coupon_code']}:* - R$ " . number_format((float)$o['discount'], 2, ',', '.') . "\n" : '')
             . ($deliveryFee > 0 ? "*Taxa de entrega:* R$ " . number_format($deliveryFee, 2, ',', '.') . "\n" : '')
             . "*Total:* R$ " . number_format($total, 2, ',', '.') . "\n"
             . "*Pagamento:* {$payLabel}" . ($o['payment_method'] === 'pix' ? ' (pago ✅)' : '');

@@ -445,6 +445,12 @@ button,a,input,select,textarea,[role="button"]{touch-action:manipulation;}
 .pm-promo{margin:-6px 0 12px;}
 .promo-hint{margin-top:3px;font-size:12px;font-weight:600;color:#92400E;}
 .promo-hint.on{color:#166534;}
+.cp-box{display:flex;gap:8px;align-items:center;margin:12px 0 4px;}
+.cp-box input{flex:1;min-width:0;height:44px;padding:0 12px;border:1.5px solid var(--border);border-radius:10px;font:inherit;font-size:16px;text-transform:uppercase;background:#fff;color:var(--fg);}
+.cp-box input::placeholder{text-transform:none;}
+.cp-box button{height:44px;padding:0 16px;border:1.5px solid var(--border);border-radius:10px;background:#fff;color:var(--fg);font:inherit;font-size:14px;font-weight:600;cursor:pointer;}
+.cp-on{justify-content:space-between;padding:8px 8px 8px 12px;border-radius:10px;background:#F0FDF4;color:#166534;font-size:14px;}
+.cp-err{margin:4px 0 0;font-size:12.5px;color:#B91C1C;}
 .pm-unit{font-size:12px;color:var(--fg-2);margin-top:2px;margin-bottom:14px;}
 .pm-ctrl-row{display:flex;align-items:center;gap:10px;margin-bottom:16px;}
 .pm-qty-row{
@@ -2038,6 +2044,7 @@ function deliveryFeeText() {
 }
 const PICKUP_ADDRESS = 'R. Izidoro Gustavo Jarschel, 146 – Tricolin, Canoinhas – SC, 89462-204';
 function checkoutTotalText(subtotal){
+  subtotal -= couponCents() / 100;
   return coData.pickup ? 'R$ ' + fmt(subtotal) : orderTotalText(subtotal);
 }
 function updateCheckoutFreight(){
@@ -2855,6 +2862,41 @@ function cascoCartLabel(product){
 function cartTotal(){
   return cart.reduce((cents, item) => cents + cartLineCents(item), 0) / 100;
 }
+/* ── Cupom de desconto (o servidor calcula e confere) ── */
+let coupon = null; // { code, cents, key }
+let couponError = '';
+let couponBusy = false;
+function couponItems(){ return cart.map(i=>({product_id:i.id,quantity:i.qty,return_container:i.return_container === true})); }
+function couponKey(){ return JSON.stringify(couponItems()); }
+function couponCents(){ return coupon && coupon.key === couponKey() ? coupon.cents : 0; }
+async function checkCoupon(code){
+  const key = couponKey();
+  couponBusy = true;
+  try {
+    const r = await fetch(API+'/coupon',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,items:couponItems()})});
+    const j = await r.json();
+    if(!r.ok) throw new Error(j.error || 'Não foi possível conferir o cupom.');
+    coupon = {code:j.code, cents:j.discount_cents, key};
+    couponError = '';
+  } catch(e) {
+    coupon = null;
+    couponError = e.message;
+  } finally { couponBusy = false; }
+}
+async function applyCoupon(){
+  const code = (document.getElementById('cp-in').value||'').trim().toUpperCase();
+  if(!code || couponBusy) return;
+  await checkCoupon(code);
+  renderCoStep();
+}
+function removeCoupon(){ coupon = null; couponError = ''; renderCoStep(); }
+function couponBoxHtml(){
+  if(coupon) return `<div class="cp-box cp-on"><span>Cupom <strong>${esc(coupon.code)}</strong>: - R$ ${fmt(couponCents()/100)}</span><button type="button" onclick="removeCoupon()">Remover</button></div>`;
+  return `<form class="cp-box" onsubmit="event.preventDefault();applyCoupon()">
+      <input id="cp-in" maxlength="20" placeholder="Tem cupom?" aria-label="Código do cupom" autocomplete="off">
+      <button type="submit">Aplicar</button>
+    </form>${couponError ? `<p class="cp-err" role="alert">${esc(couponError)}</p>` : ''}`;
+}
 /* ── Promoção "leve 2" (configurada no admin) ── */
 let PROMOS = {};
 function loadPromos(raw){
@@ -3218,7 +3260,13 @@ function renderCoStep(){
   el.dataset.step = String(coStep);
   _updateCoStepper();
   const subtotal = cartTotal();
-  const grandTotal = subtotal + (coData.pickup ? 0 : deliveryFee() ?? 0);
+  // Sacola mudou com cupom aplicado: confere de novo no servidor
+  if (coupon && coupon.key !== couponKey() && !couponBusy) {
+    if (!cart.length) coupon = null;
+    else checkCoupon(coupon.code).then(renderCoStep);
+  }
+  const discount = couponCents() / 100;
+  const grandTotal = subtotal - discount + (coData.pickup ? 0 : deliveryFee() ?? 0);
   /* ── step 0: Meu pedido ── */
   if(coStep===0){
     const totalItems=cart.reduce((s,i)=>s+i.qty,0);
@@ -3264,7 +3312,8 @@ function renderCoStep(){
             <span class="label">Subtotal · ${totalItems} ${totalItems === 1 ? 'item' : 'itens'}</span>
             <span class="val">R$ ${fmt(subtotal)}</span>
           </div>
-        </div>` : '<p class="co-items-empty">Sua sacola está vazia.</p>'}
+        </div>
+        ${couponBoxHtml()}` : '<p class="co-items-empty">Sua sacola está vazia.</p>'}
         <div class="co-items-buttons">
           ${cart.length ? `<button type="button" class="btn-primary" onclick="coStep=1;renderCoStep()">
             Continuar
@@ -3287,6 +3336,7 @@ function renderCoStep(){
       <div class="os-details" id="os-details" ${summaryOpen ? '' : 'hidden'}>
         ${cart.map(i=>`<div class="os-item"><span>${i.name} ×${i.qty}</span><span>R$ ${fmt(cartLineCents(i)/100)}</span></div>`).join('')}
         <div class="os-meta"><span>Subtotal</span><span>R$ ${fmt(subtotal)}</span></div>
+        ${discount ? `<div class="os-meta"><span>Cupom ${esc(coupon.code)}</span><span>- R$ ${fmt(discount)}</span></div>` : ''}
         <div class="os-meta"><span><svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-delivery-moto"/></svg> Frete</span><span id="os-fee"${coData.pickup || deliveryFee()===0?' class="gratis"':''}>${coData.pickup ? 'Sem taxa de entrega' : deliveryFeeText()}</span></div>
       </div>
       <div class="os-total"><span class="label">Total</span><span class="val">${checkoutTotalText(subtotal)}</span></div>
@@ -3772,7 +3822,7 @@ async function finalizarPedido(){
                       exp_year:  rawCard.exp_year,
                       billing_address: billingAddress,
                     },
-                    amount: payload.items_subtotal_cents + payload.delivery_fee_cents,
+                    amount: payload.items_subtotal_cents - couponCents() + payload.delivery_fee_cents,
                   },
                 }],
                 customer:{ name: coData.nome||name, email: customerEmail },
@@ -3822,6 +3872,7 @@ async function finalizarPedido(){
     payload.customer_cpf = pixCpf;
     payload.customer_email = pixEmail;
   }
+  if (couponCents()) { payload.coupon_code = coupon.code; payload.discount_cents = couponCents(); }
   const orderHeaders = {'Content-Type':'application/json'};
   if(acctToken) orderHeaders['Authorization'] = 'Bearer '+acctToken;
   try {
@@ -3838,7 +3889,10 @@ async function finalizarPedido(){
       toast(j.error);
       return;
     }
-    if(!r.ok||!j.success) throw new Error(j.error||j.message||'Erro ao registrar pedido.');
+    if(!r.ok||!j.success) {
+      if (payload.coupon_code && /cupom/i.test(j.error||'')) await checkCoupon(payload.coupon_code);
+      throw new Error(j.error||j.message||'Erro ao registrar pedido.');
+    }
     if (payMethod === 'pix' && !j.pix_qr_code && !j.pix_qr_url && !j.pix_key) {
       throw new Error('O pedido foi registrado, mas o Pix não foi gerado. Consulte a loja antes de tentar novamente.');
     }
@@ -3846,16 +3900,16 @@ async function finalizarPedido(){
     if (!coData.pickup) try{ localStorage.setItem('plantao_addr', JSON.stringify({rua:coData.rua,num:coData.num,comp:coData.comp,bairro:coData.bairro,ref:coData.ref,tel:coData.tel})); }catch{}
     if(j.threed_secure_url){
       // 3DS authentication required — redirect
-      cart=[]; saveCart(); updateBadge();
+      cart=[]; coupon=null; saveCart(); updateBadge();
       window.location.href = j.threed_secure_url;
       return;
     } else if(j.pix_qr_code || j.pix_qr_url){
-      cart=[]; saveCart(); updateBadge();
+      cart=[]; coupon=null; saveCart(); updateBadge();
       btn.removeAttribute('aria-busy'); btn.disabled=false;
       btn.innerHTML='Confirmar Pedido <i data-lucide="check" width="16" height="16"></i>';
       showPixOverlay(j.pix_qr_code, j.order_number||j.order?.order_number, j.pix_expires_in||1800, j.pix_qr_url);
     } else if(j.pix_key){
-      cart=[]; saveCart(); updateBadge();
+      cart=[]; coupon=null; saveCart(); updateBadge();
       btn.removeAttribute('aria-busy'); btn.disabled=false;
       btn.innerHTML='Confirmar Pedido <i data-lucide="check" width="16" height="16"></i>';
       showPixOverlay(j.pix_key, j.order_number||j.order?.order_number, 0);
@@ -3864,7 +3918,7 @@ async function finalizarPedido(){
       renderCoStep();
       document.getElementById('co-body').scrollTop=0;
       startOrderTracking();
-      cart=[]; saveCart(); updateBadge();
+      cart=[]; coupon=null; saveCart(); updateBadge();
     }
   } catch(e) {
     error.textContent = e.message;

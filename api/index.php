@@ -77,5 +77,6 @@ match ($route) {
     'push'       => require __DIR__ . '/routes/push.php',
     'customer'   => require __DIR__ . '/routes/customer.php',
     'payment'    => require __DIR__ . '/routes/payment.php',
+    'coupon'     => require __DIR__ . '/routes/coupon.php',
     default      => json_err('Route not found', 404),
 };
