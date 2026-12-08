@@ -165,7 +165,7 @@
   </div>
 </div>
 
-<script src="assets/app.js?v=18"></script>
+<script src="assets/app.js?v=19"></script>
 <script>
 let deleteId = null;
 let catsCache = [];

@@ -367,7 +367,7 @@
 }
 </style>
 
-<script src="assets/app.js?v=18"></script>
+<script src="assets/app.js?v=19"></script>
 <script>
 const DAYS = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
 const DAYS_DEFAULT = {

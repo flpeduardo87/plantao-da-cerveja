@@ -155,7 +155,7 @@
   </div>
 </div>
 
-<script src="assets/app.js?v=18"></script>
+<script src="assets/app.js?v=19"></script>
 <script>
 let currentPeriod = 'today';
 let allOrders = [];
@@ -177,7 +177,7 @@ function periodDates(period) {
 
 function filterByPeriod(orders, period) {
   const start = periodDates(period);
-  return orders.filter(o => new Date(o.created_at) >= start);
+  return orders.filter(o => new Date(String(o.created_at).replace(' ', 'T') + 'Z') >= start);
 }
 
 const STATUS_LABELS = {
@@ -242,7 +242,7 @@ function renderReport(orders) {
 
   // Peak hours (0–23)
   const hourCounts = new Array(24).fill(0);
-  orders.forEach(o => { const h = new Date(o.created_at).getHours(); hourCounts[h]++; });
+  orders.forEach(o => { const h = parseInt(new Date(String(o.created_at).replace(' ', 'T') + 'Z').toLocaleTimeString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'America/Sao_Paulo' }), 10) % 24; hourCounts[h]++; });
   const maxH = Math.max(...hourCounts, 1);
   const peakWrap = document.getElementById('peak-chart');
   peakWrap.innerHTML = hourCounts.map((n,h) => `
