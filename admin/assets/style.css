@@ -588,6 +588,9 @@ textarea{resize:vertical;min-height:80px}
 
 #pagination-mobile{margin-top:0;background:#fff;border-radius:0 0 12px 12px;border-top:1px solid var(--border)}
 #orders-mobile + .ord-pagination{background:#fff;border-radius:0 0 12px 12px}
+/* a paginação do celular só aparece no celular (no desktop já existe a do cartão da tabela) */
+#pagination-mobile{display:none}
+@media(max-width:768px){#pagination-mobile{display:flex}}
 
 /* ── Payment status badges ── */
 .pay-st{display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;line-height:1.5;white-space:nowrap}
