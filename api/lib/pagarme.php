@@ -406,7 +406,7 @@ class PagarMe {
     public function findOrderByCode(string $code): ?array {
         $res = $this->request('GET', '/orders?code=' . rawurlencode($code) . '&size=1');
         $o = $res['data'][0] ?? null;
-        if (!$o) return null;
+        if (!$o || (string)($o['code'] ?? '') !== $code) return null;   // só aceita o pedido exato
         $charge = $o['charges'][0] ?? [];
         return [
             'status'        => (string)($o['status'] ?? ''),

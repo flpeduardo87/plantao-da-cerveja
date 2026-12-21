@@ -1,8 +1,9 @@
 <?php
 // GET  /payment/config   — retorna public key para tokenização client-side
-// POST /payment/webhook  — Pagar.me v5 webhook (público, verificado por HMAC)
+// POST /payment/webhook  — Pagar.me v5 webhook (público; toda mudança é confirmada na API da Pagar.me)
 
 require_once __DIR__ . '/../lib/pagarme.php';
+require_once __DIR__ . '/../lib/webhook.php';
 
 $pdo = db();
 
@@ -30,8 +31,12 @@ $rawBody = file_get_contents('php://input');
 $sig     = $_SERVER['HTTP_X_HUB_SIGNATURE'] ?? '';
 $pm      = new PagarMe();
 
-// Verificar assinatura se Pagar.me estiver configurado
-if ($pm->isConfigured() && $sig && !$pm->verifyWebhook($rawBody, $sig)) {
+// Sem a chave da Pagar.me não há como confirmar nada
+if (!$pm->isConfigured()) json_err('Pagar.me não configurado', 503);
+
+// Assinatura: conferida quando há segredo configurado e ela veio na requisição.
+// Não basta sozinha, por isso a situação do pedido é sempre consultada mais abaixo.
+if ($sig && defined('PAGARME_WEBHOOK_SECRET') && PAGARME_WEBHOOK_SECRET !== '' && !$pm->verifyWebhook($rawBody, $sig)) {
     json_err('Invalid signature', 401);
 }
 
@@ -63,6 +68,21 @@ if (str_starts_with($type, 'order.')) {
 
 if ($orderNumber) {
     $update = $statusMap[$type];
+    $orderNumber = (string)$orderNumber;
+
+    // Não confia no corpo recebido: confere a situação real do pedido na Pagar.me
+    try {
+        $gateway = $pm->findOrderByCode($orderNumber);
+    } catch (\Throwable $e) {
+        error_log('webhook: consulta à Pagar.me falhou: ' . $e->getMessage());
+        json_err('Não foi possível confirmar agora', 503);   // a Pagar.me tenta de novo
+    }
+    if (!webhook_confirmed($update['payment_status'], $gateway)) {
+        error_log("webhook: {$type} não confirmado na Pagar.me");
+        // Falha antiga após uma nova tentativa já paga: ignora. Pago/estorno ainda não refletido: pede reenvio.
+        if ($update['payment_status'] === 'failed') json_ok(['received' => true]);
+        json_err('Evento não confirmado', 409);
+    }
 
     // Estado anterior (para avisar o lojista só na 1ª confirmação de um PIX)
     $prev = $pdo->prepare('SELECT payment_method, payment_status FROM orders WHERE order_number = ?');
