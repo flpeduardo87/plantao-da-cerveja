@@ -139,8 +139,7 @@ CREATE TABLE IF NOT EXISTS admin_users (
   created_at    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Default admin: email=admin@plantaodacerveja.com.br
--- IMPORTANTE: altere a senha imediatamente após o primeiro acesso
-INSERT INTO admin_users (name, email, password_hash) VALUES
-  ('Administrador', 'admin@plantaodacerveja.com.br',
-   '$2y$12$NXqhfW7p5yfO2nPEwWjVZuxZ4bza/6lQCGPGhZkU1TL1Au.ILVnxW');
+-- O primeiro administrador é criado à mão, para não existir uma senha padrão conhecida.
+-- 1. Gere o hash da sua senha:  php -r "echo password_hash('SUA_SENHA', PASSWORD_BCRYPT);"
+-- 2. Rode, com os seus dados:
+--    INSERT INTO admin_users (name, email, password_hash) VALUES ('Seu nome', 'seu@email.com', 'HASH_GERADO');
